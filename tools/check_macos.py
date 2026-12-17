@@ -1,0 +1,189 @@
+"""macOS 에서 진짜 마우스와 키보드로 눌러 보고 화면을 찍는다. GitHub Actions 의 Mac 에서 돌린다.
+
+실행: python tools/check_macos.py <저장할 폴더>
+"""
+
+import argparse
+from datetime import datetime
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+import tkinter as tk
+
+from AppKit import NSApp
+from Quartz import CoreGraphics as cg
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from preview import arcade, desktop
+
+RETURN, SPACE, ESCAPE, LEFT, RIGHT = 36, 49, 53, 123, 124
+DIGITS = dict(zip("0123456789", (29, 18, 19, 20, 21, 23, 22, 26, 28, 25)))
+problems = []
+
+
+def check(name, passed, detail=""):
+    print("통과" if passed else "실패", name, detail, flush=True)
+    if not passed:
+        problems.append(name)
+
+
+def run(app, seconds, until=None):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end and not (until and until()):
+        app.root.update()
+        time.sleep(0.004)
+
+
+def mouse(kind, x, y, button=cg.kCGMouseButtonLeft):
+    cg.CGEventPost(cg.kCGHIDEventTap, cg.CGEventCreateMouseEvent(None, kind, (x, y), button))
+
+
+def click(app, x, y, right=False):
+    down, up = ((cg.kCGEventRightMouseDown, cg.kCGEventRightMouseUp) if right
+                else (cg.kCGEventLeftMouseDown, cg.kCGEventLeftMouseUp))
+    button = cg.kCGMouseButtonRight if right else cg.kCGMouseButtonLeft
+    mouse(cg.kCGEventMouseMoved, x, y)
+    run(app, 0.15)
+    mouse(down, x, y, button)
+    run(app, 0.1)
+    mouse(up, x, y, button)
+    run(app, 0.3)
+
+
+def key(app, code, hold=0.08):
+    for down in (True, False):
+        cg.CGEventPost(cg.kCGHIDEventTap, cg.CGEventCreateKeyboardEvent(None, code, down))
+        run(app, hold)
+
+
+def zone(app, name):
+    left, top, right, bottom = app.layout["zones"][name]
+    return app.base.winfo_rootx() + (left + right) / 2, app.base.winfo_rooty() + (top + bottom) / 2
+
+
+def popups(app):
+    return [child for child in app.root.winfo_children() if isinstance(child, tk.Toplevel) and child != app.window]
+
+
+def check_play(app, shoot):
+    click(app, *zone(app, "slot"))
+    run(app, 2, lambda: app.playing)
+    check("투입구를 누르면 뽑기가 시작된다", app.playing)
+    check("창이 키보드를 받는다", NSApp.keyWindow() is not None and app.window.focus_displayof() is not None)
+    for name, code, side in (("오른쪽", RIGHT, 1), ("왼쪽", LEFT, -1)):
+        before = app.claw_x
+        key(app, code, 0.4)
+        check(f"{name} 방향키로 움직인다", (app.claw_x - before) * side > 10 and app.steer == 0, f"{before:.0f} > {app.claw_x:.0f}")
+    key(app, SPACE)
+    check("스페이스로 집는다", app.claw_state != "rest", app.claw_state)
+    shoot("2_play")
+    run(app, 9, lambda: app.claw_state == "rest" and not app.prize)
+    key(app, ESCAPE)
+    check("Esc 로 끝난다", not app.playing)
+
+
+def check_buttons(app, shoot):
+    click(app, *zone(app, "shake"))
+    check("흔들기", bool(app.toybox.paths) or app.message == arcade.LINES["shake"])
+    run(app, 8, lambda: not app.toybox.awake)
+    click(app, *zone(app, "refill"))
+    check("다시 채우기", app.message in (arcade.LINES["refill"], arcade.LINES["full"]), app.message or "")
+    run(app, 8, lambda: not app.toybox.awake and not app.arrivals)
+    falls = len(app.falls)
+    click(app, *zone(app, "lid"))
+    check("뚜껑을 누르면 동전이 떨어진다", len(app.falls) > falls)
+    x, y = app.box.winfo_rootx() + 60, app.box.winfo_rooty() + 40
+    before = app.x
+    mouse(cg.kCGEventLeftMouseDown, x, y)
+    for step in range(1, 11):
+        mouse(cg.kCGEventLeftMouseDragged, x - 20 * step, y - 10 * step)
+        run(app, 0.03)
+    mouse(cg.kCGEventLeftMouseUp, x - 200, y - 100)
+    run(app, 0.3)
+    bottom = desktop.work_area()[3]
+    check("끌면 좌우로만 움직인다", abs(before - 200 - app.x) <= 2 and app.window.winfo_rooty() + app.height == bottom,
+          f"{before} > {app.x}")
+    shoot("3_moved")
+
+
+def check_windows(app, shoot):
+    spot = app.box.winfo_rootx() + 60, app.box.winfo_rooty() + 40
+
+    def choose(label):
+        """우클릭 메뉴에서 label 을 누른다."""
+        click(app, *spot, right=True)
+        menu, canvas = popups(app)[-1], popups(app)[-1].winfo_children()[0]
+        item, = [item for item in canvas.find_all() if canvas.type(item) == "text" and canvas.itemcget(item, "text") == label]
+        x, y = canvas.coords(item)
+        click(app, menu.winfo_rootx() + x + 10, menu.winfo_rooty() + y)
+
+    click(app, *spot, right=True)
+    check("우클릭하면 메뉴가 열린다", len(popups(app)) == 1)
+    shoot("4_menu")
+    key(app, ESCAPE)
+    check("Esc 로 메뉴가 닫힌다", not popups(app))
+    click(app, *spot, right=True)
+    click(app, *spot)
+    check("메뉴 밖을 누르면 메뉴가 닫힌다", not popups(app))
+    choose(arcade.UI["hide"])
+    check("금액 가리기", app.hide_amount.get() and "%" in app.bubble_text, app.bubble_text)
+    choose(arcade.UI["hide"])
+    choose(arcade.UI["looks"])
+    shoot("5_looks")
+    app.picker.pick("christmas")
+    app.picker.close()
+    choose(arcade.UI["shelf"])
+    shoot("6_shelf")
+    app.shelf.close()
+
+    def fill_form():
+        for _ in range(6):
+            key(app, 51, 0.03)   # 지우기
+        for digit in "5000":
+            key(app, DIGITS[digit], 0.05)
+        shoot("7_form")
+        key(app, RETURN)
+        for window in popups(app):   # 눌러도 안 닫혔으면 여기서 닫아야 다음으로 간다.
+            window.destroy()
+    app.root.after(1200, fill_form)
+    choose(arcade.UI["plan"])
+    check("입력창에 친 연봉이 들어간다", app.plan.salary == 50_000_000, str(app.plan.salary))
+    run(app, 0.5)
+    shoot("8_christmas")
+
+
+def main():
+    out = Path(sys.argv[1]).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as temporary:
+        options = argparse.Namespace(seconds=None, state=Path(temporary) / "state.json", demo=False)
+        root = desktop.create_root(arcade.ICON)
+        NSApp.activateIgnoringOtherApps_(True)
+        app = arcade.Arcade(root, options, {"salary": arcade.EXAMPLE_SALARY}, clock=lambda: datetime(2026, 12, 16, 14, 30))
+
+        def shoot(name):
+            root.update()
+            subprocess.run(["/usr/sbin/screencapture", "-x", str(out / f"mac_{name}.png")], check=True)
+        run(app, 6)
+        shoot("1_start")
+        print("Tk", root.tk.call("info", "patchlevel"), "화면", desktop.work_area(), "글꼴", arcade.ui.FAMILY)
+        check("개구 글꼴을 쓴다", app.sign.font.actual("family") == "Gaegu", app.sign.font.actual("family"))
+        check("다른 앱을 전체 화면으로 착각하지 않는다", not app.fullscreen)
+        check_play(app, shoot)
+        check_buttons(app, shoot)
+        check_windows(app, shoot)
+        cpu, begin = time.process_time(), time.monotonic()
+        root.after(20_000, root.quit)
+        root.mainloop()
+        print(f"평소: 코어 하나의 {(time.process_time() - cpu) / (time.monotonic() - begin) * 100:.1f}%")
+        root.tk.call("::tk::mac::Quit")
+        saved = arcade.load_state(options.state)
+        check("Cmd+Q 로 꺼도 저장된다", saved.get("look") == "christmas" and saved.get("salary") == 50_000_000)
+    raise SystemExit(f"실패: {problems}" if problems else 0)
+
+
+if __name__ == "__main__":
+    main()

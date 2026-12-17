@@ -1,0 +1,70 @@
+name: Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ['README.md', 'docs/**']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: windows-x64, runner: windows-latest, python: x64}
+          - {name: macos-arm64, runner: macos-15, python: arm64}
+          - {name: macos-x86_64, runner: macos-15-intel, python: x64}
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+          architecture: ${{ matrix.python }}
+      - run: python -m pip install -r requirements.txt
+      - name: Test the rules
+        run: python -B tools/test_core.py
+      - name: Click through the app with a real mouse and keyboard
+        if: runner.os == 'macOS'
+        run: python tools/check_macos.py shots
+      - name: Build the ZIP
+        run: python build.py
+      - name: Run the unpacked app (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Expand-Archive dist/motivation-arcade-windows-x64.zip unpacked
+          $app = Start-Process unpacked/MotivationArcade/MotivationArcade.exe '--demo --seconds 8' -PassThru
+          if (-not $app.WaitForExit(90000)) { $app.Kill(); throw 'The app did not close' }
+          if ($app.ExitCode -ne 0) { throw "Exit code $($app.ExitCode)" }
+          if (Test-Path "$env:LOCALAPPDATA/MotivationArcade/error.log") { throw (Get-Content "$env:LOCALAPPDATA/MotivationArcade/error.log" -Raw) }
+      - name: Run the unpacked app (macOS)
+        if: runner.os == 'macOS'
+        timeout-minutes: 3
+        run: |
+          ditto -x -k dist/motivation-arcade-${{ matrix.name }}.zip unpacked
+          app=unpacked/MotivationArcade.app
+          codesign --verify --deep --strict "$app"
+          lipo -archs "$app/Contents/MacOS/MotivationArcade"
+          "$app/Contents/MacOS/MotivationArcade" --demo --seconds 8
+          test ! -e ~/Library/Logs/MotivationArcade/error.log
+      - uses: actions/upload-artifact@v7
+        if: always() && runner.os == 'macOS'
+        with:
+          name: shots-${{ matrix.name }}
+          path: shots
+      - uses: actions/upload-artifact@v7
+        with:
+          archive: false
+          path: dist/motivation-arcade-${{ matrix.name }}.zip
+          if-no-files-found: error

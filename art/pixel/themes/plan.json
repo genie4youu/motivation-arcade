@@ -1,0 +1,44 @@
+{
+  "deco_1": [
+    ["christmas_left", "크리스마스", "a floppy red Santa hat with white fur trim and a white pom-pom"],
+    ["christmas_right", "크리스마스", "two green holly leaves with three red berries and a small golden bell"],
+    ["christmas_body", "크리스마스", "a round green christmas wreath with a big red bow"],
+    ["seollal_left", "설날", "a red silk Korean lucky pouch with gold trim and a small blue tassel"],
+    ["seollal_right", "설날", "an open Korean folding fan with rainbow stripes in pink, yellow, green, blue and white"],
+    ["seollal_body", "설날", "a rectangular Korean shield kite, white with a red circle in the middle and blue and red corners, with a short tail"],
+    ["cyber_left", "사이버펑크", "dark futuristic goggles with a glowing cyan visor and magenta side lights"],
+    ["cyber_right", "사이버펑크", "a glowing magenta neon lightning bolt with a thin cyan outline"],
+    ["cyber_body", "사이버펑크", "a small dark computer screen showing a glowing cyan cat face, with magenta cables"],
+    ["antique_left", "앤티크", "a small brass gramophone with a big golden horn and a wooden base"],
+    ["antique_right", "앤티크", "a brass candle holder with a short lit cream candle"],
+    ["antique_body", "앤티크", "an ornate round brass pocket watch with a cream dial, two dark hands, no numerals, and a short chain"]
+  ],
+  "deco_2": [
+    ["vintage_left", "빈티지", "a small orange retro portable radio with a round speaker, one knob and a short antenna"],
+    ["vintage_right", "빈티지", "a mustard yellow rotary dial telephone with a blank dial"],
+    ["vintage_body", "빈티지", "a black vinyl record with an orange blank label sliding out of a teal blank sleeve"],
+    ["blossom_left", "벚꽃", "a short brown branch full of pink cherry blossoms and two falling petals"],
+    ["blossom_right", "벚꽃", "a tiny round pink and white bird sitting on one cherry blossom"],
+    ["blossom_body", "벚꽃", "a skewer of three sweet dumplings in pink, white and green on a small plate"],
+    ["ocean_left", "바다", "an orange starfish next to a small cream spiral shell"],
+    ["ocean_right", "바다", "a pink branching coral with two light blue bubbles"],
+    ["ocean_body", "바다", "a cute round orange and white striped clownfish with a face"],
+    ["halloween_left", "할로윈", "a bent purple witch hat with an orange band and a golden buckle"],
+    ["halloween_right", "할로윈", "a small smiling dark purple bat with spread wings"],
+    ["halloween_body", "할로윈", "a sitting black kitten with yellow eyes and an orange ribbon"]
+  ],
+  "deco_3": [
+    ["space_left", "우주", "a yellow planet with an orange ring"],
+    ["space_right", "우주", "a small silver satellite with two blue solar panels"],
+    ["space_body", "우주", "a tiny sitting astronaut doll in a white suit with a round blue visor"],
+    ["forest_left", "숲속", "a cluster of three fresh green leaves with a small red ladybug"],
+    ["forest_right", "숲속", "a small brown bird nest with three light blue eggs"],
+    ["forest_body", "숲속", "a short tree stump with two red white-dotted mushrooms growing beside it"],
+    ["candy_left", "캔디", "a big round swirl lollipop in pink and white on a short stick"],
+    ["candy_right", "캔디", "two wrapped candies, one mint and one yellow"],
+    ["candy_body", "캔디", "a round glass jar full of colorful gumballs with a pink lid"],
+    ["cloud_left", "구름", "a small fluffy white cloud with a tiny rainbow behind it"],
+    ["cloud_right", "구름", "a golden star hanging from a small white cloud by a thin string"],
+    ["cloud_body", "구름", "a small pastel hot air balloon with pink, yellow and blue stripes and a basket"]
+  ]
+}
