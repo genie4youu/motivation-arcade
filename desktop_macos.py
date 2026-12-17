@@ -17,9 +17,23 @@ LOG = Path.home() / "Library" / "Logs" / "MotivationArcade" / "error.log"
 BACKGROUND = "systemTransparent"
 SEE_THROUGH = "-transparent", True
 MENU_EVENTS = ("<<ContextMenu>>", "<Control-Button-1>")
-core_graphics = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
-for call in (core_graphics.CGContextRetain, core_graphics.CGContextRelease):
-    call.argtypes, call.restype = [ctypes.c_void_p], ctypes.c_void_p
+
+
+def c_function(library, name, result, *arguments):
+    return ctypes.CFUNCTYPE(result, *arguments)((name, ctypes.CDLL(library)))
+
+
+POINTER, SIZE = ctypes.c_void_p, ctypes.c_size_t
+DRAWING = "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics"
+copy_color_space = c_function(DRAWING, "CGDisplayCopyColorSpace", POINTER, ctypes.c_uint32)
+release_color_space = c_function(DRAWING, "CGColorSpaceRelease", None, POINTER)
+create_context = c_function(DRAWING, "CGBitmapContextCreate", POINTER,
+                            POINTER, SIZE, SIZE, SIZE, SIZE, POINTER, ctypes.c_uint32)
+scale_context = c_function(DRAWING, "CGContextScaleCTM", None, POINTER, ctypes.c_double, ctypes.c_double)
+release_context = c_function(DRAWING, "CGContextRelease", None, POINTER)
+selector = c_function("/usr/lib/libobjc.dylib", "sel_registerName", POINTER, ctypes.c_char_p)
+get_pointer = c_function("/usr/lib/libobjc.dylib", "objc_msgSend", POINTER, POINTER, POINTER)
+set_pointer = c_function("/usr/lib/libobjc.dylib", "objc_msgSend", None, POINTER, POINTER, POINTER)
 
 
 class TKContentView(objc.Category(objc.lookUpClass("TKContentView"))):
@@ -27,18 +41,19 @@ class TKContentView(objc.Category(objc.lookUpClass("TKContentView"))):
     같은 일을 하되 투명 값이 있는 그림판을 만들도록 바꾼다."""
 
     def resetTkLayerBitmapContext(self):
-        scale, size = self.layer().contentsScale(), self.frame().size
-        display = self.window().screen().deviceDescription()["NSScreenNumber"] if self.window().screen() else 0
-        context = cg.CGBitmapContextCreate(
-            None, int(scale * size.width), int(scale * size.height), 8, 0, cg.CGDisplayCopyColorSpace(display),
-            cg.kCGBitmapByteOrder32Big | cg.kCGImageAlphaPremultipliedLast)
-        cg.CGContextScaleCTM(context, scale, scale)
-        # 그림판의 주인은 Tk 다. Tk 가 나중에 놓아줄 몫을 잡아 두고 예전 것은 놓아준다.
-        old = self.tkLayerBitmapContext()
-        core_graphics.CGContextRetain(objc.pyobjc_id(context))
-        self.setTkLayerBitmapContext_(context)
-        if old is not None:
-            core_graphics.CGContextRelease(objc.pyobjc_id(old))
+        view, scale, size = objc.pyobjc_id(self), self.layer().contentsScale(), self.frame().size
+        screen = self.window().screen() if self.window() else None
+        colors = copy_color_space(screen.deviceDescription()["NSScreenNumber"] if screen else cg.CGMainDisplayID())
+        context = create_context(None, int(scale * size.width), int(scale * size.height), 8, 0, colors,
+                                 cg.kCGBitmapByteOrder32Big | cg.kCGImageAlphaPremultipliedLast)
+        release_color_space(colors)
+        if context:
+            scale_context(context, scale, scale)
+        # 새 그림판은 Tk 에 넘긴다. 나중에 Tk 가 놓아준다.
+        old = get_pointer(view, selector(b"tkLayerBitmapContext"))
+        set_pointer(view, selector(b"setTkLayerBitmapContext:"), context)
+        if old:
+            release_context(old)
 
 
 def create_root(icon):
