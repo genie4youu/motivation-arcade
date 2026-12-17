@@ -55,9 +55,16 @@ def click(app, x, y, right=False):
     run(app, 0.3)
 
 
-def key(app, code, hold=0.08):
+def press(code, down, clean=True):
+    event = cg.CGEventCreateKeyboardEvent(None, code, down)
+    if clean and code not in (LEFT, RIGHT):
+        cg.CGEventSetFlags(event, 0)   # 앞서 누른 방향키의 Fn 표시가 남으면 입력창이 글자를 받지 않는다.
+    cg.CGEventPost(cg.kCGHIDEventTap, event)
+
+
+def key(app, code, hold=0.08, clean=True):
     for down in (True, False):
-        cg.CGEventPost(cg.kCGHIDEventTap, cg.CGEventCreateKeyboardEvent(None, code, down))
+        press(code, down, clean)
         run(app, hold)
 
 
@@ -112,9 +119,15 @@ def check_play(app, shoot):
     run(app, 0.5)
     check("창이 키보드를 받는다", NSApp.keyWindow() is not None and app.window.focus_displayof() is not None)
     for name, code, side in (("오른쪽", RIGHT, 1), ("왼쪽", LEFT, -1)):
-        before = app.claw_x
-        key(app, code, 0.4)
-        check(f"{name} 방향키로 움직인다", (app.claw_x - before) * side > 10 and app.steer == 0, f"{before:.0f} > {app.claw_x:.0f}")
+        before, begin = app.claw_x, time.monotonic()
+        press(code, True)
+        run(app, 5, lambda: app.steer == side)
+        delay = time.monotonic() - begin
+        run(app, 0.4)
+        press(code, False)
+        run(app, 5, lambda: app.steer == 0)
+        check(f"{name} 방향키로 움직인다", (app.claw_x - before) * side > 10 and app.steer == 0,
+              f"{before:.0f} > {app.claw_x:.0f}, 글쇠가 오기까지 {delay:.2f}초")
     key(app, SPACE)
     check("스페이스로 집는다", app.claw_state != "rest", app.claw_state)
     shoot("2_play")
@@ -188,12 +201,13 @@ def check_windows(app, shoot):
     entry = tk.Entry(plain)
     entry.pack(pady=20)
     run(app, 0.5)
-    app.root.bind_all("<Key>", lambda event: print("  키", event.keysym, repr(event.char), event.widget, flush=True))
+    app.root.bind_all("<Key>", lambda event: print("  키", event.keysym, repr(event.char), hex(event.state), flush=True))
     click(app, entry.winfo_rootx() + 30, entry.winfo_rooty() + 10)
-    for digit in "5000":
-        key(app, DIGITS[digit], 0.05)
-    run(app, 0.5)
-    print("  보통 입력창:", repr(entry.get()), "초점", app.root.focus_get())
+    for clean in (False, True):
+        for digit in "5000":
+            key(app, DIGITS[digit], 0.05, clean)
+        run(app, 0.5)
+        print("  Fn 표시를", "지움" if clean else "그대로 둠", repr(entry.get()))
     plain.destroy()
     run(app, 0.5)
 
