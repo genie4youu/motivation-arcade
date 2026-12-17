@@ -269,6 +269,11 @@ class Arcade:
         self.look, self.colors = look, self.layout["looks"][look]
         self.skin = {name: tk.PhotoImage(master=self.root, file=str(FRAMES / "looks" / look / f"{name}.png"))
                      for name in ("machine", "chamber", "slot_off", "slot_on", "chute_back", "chute_front")}
+        # macOS 의 Tk 는 이미 칠해진 곳에만 그림을 그린다. 기계와 같은 모양으로 밑칠을 해 둔다.
+        self.base.delete("backing")
+        for box in json.loads((FRAMES / "looks" / look / "backing.json").read_text(encoding="utf-8")):
+            self.base.create_rectangle(*box, fill=self.colors["line"], width=0, tags="backing")
+        self.base.tag_lower("backing")
         self.base.itemconfigure(self.machine_item, image=self.skin["machine"])
         self.base.itemconfigure(self.slot_item, image=self.skin["slot_on" if self.playing else "slot_off"])
         for name in ("chamber", "chute_back", "chute_front"):

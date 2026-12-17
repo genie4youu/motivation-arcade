@@ -84,9 +84,9 @@ def check_see_through(app, shoot):
     app.say(arcade.LINES["wait"], time.monotonic(), 0.6)
     run(app, 0.4)
     wide = shoot("1_wide_bubble")
-    check("긴 말풍선이 보인다", not green_at(wide, app.window, [(12, 20)])[0])
+    check("긴 말풍선이 보인다", not green_at(wide, app.window, [(22, 20)])[0])
     run(app, 1.5)
-    check("말풍선이 줄면 앞의 것이 지워진다", *green_at(shoot("1_narrow_bubble"), app.window, [(12, 20), (app.width - 12, 20)]))
+    check("말풍선이 줄면 앞의 것이 지워진다", *green_at(shoot("1_narrow_bubble"), app.window, [(22, 20), (app.width - 22, 20)]))
     app.set_look("christmas")
     run(app, 0.4)
     hat = shoot("1_christmas")
@@ -109,6 +109,7 @@ def check_play(app, shoot):
         click(app, *zone(app, "slot"))
         run(app, 2, lambda: app.playing)
     check("투입구를 누르면 뽑기가 시작된다", app.playing)
+    run(app, 0.5)
     check("창이 키보드를 받는다", NSApp.keyWindow() is not None and app.window.focus_displayof() is not None)
     for name, code, side in (("오른쪽", RIGHT, 1), ("왼쪽", LEFT, -1)):
         before = app.claw_x
@@ -166,7 +167,7 @@ def check_windows(app, shoot):
     key(app, ESCAPE)
     check("Esc 로 메뉴가 닫힌다", not popups(app))
     click(app, *spot, right=True)
-    click(app, *spot)
+    click(app, spot[0] - 30, spot[1] - 20)
     check("메뉴 밖을 누르면 메뉴가 닫힌다", not popups(app))
     choose(arcade.UI["hide"])
     check("금액 가리기", app.hide_amount.get() and "%" in app.bubble_text, app.bubble_text)
@@ -181,11 +182,28 @@ def check_windows(app, shoot):
     shoot("6_shelf")
     app.shelf.close()
 
+    # 진단: 보통 창의 보통 입력창에 같은 방법으로 쳐 본다.
+    plain = tk.Toplevel(app.root)
+    plain.geometry("300x80+80+80")
+    entry = tk.Entry(plain)
+    entry.pack(pady=20)
+    run(app, 0.5)
+    app.root.bind_all("<Key>", lambda event: print("  키", event.keysym, repr(event.char), event.widget, flush=True))
+    click(app, entry.winfo_rootx() + 30, entry.winfo_rooty() + 10)
+    for digit in "5000":
+        key(app, DIGITS[digit], 0.05)
+    run(app, 0.5)
+    print("  보통 입력창:", repr(entry.get()), "초점", app.root.focus_get())
+    plain.destroy()
+    run(app, 0.5)
+
     def fill_form():
         for _ in range(6):
             key(app, 51, 0.03)   # 지우기
         for digit in "5000":
             key(app, DIGITS[digit], 0.05)
+        run(app, 0.5)
+        print("  초점", app.root.focus_get(), "키 창", NSApp.keyWindow() and NSApp.keyWindow().title())
         shoot("7_form")
         key(app, RETURN)
         for window in popups(app):   # 눌러도 안 닫혔으면 여기서 닫아야 다음으로 간다.

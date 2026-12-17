@@ -217,6 +217,22 @@ def save(dots, name, soften=True, unit=UNIT):
     picture.save(OUT / f"{name}.png", optimize=True)
 
 
+def solid_boxes(picture):
+    """불투명한 부분을 사각형 [왼쪽, 위, 오른쪽, 아래] 여러 개로 나눈다."""
+    solid = np.asarray(picture.getchannel("A")) > 0
+    boxes, begun = [], {}
+    for y, row in enumerate([*solid, np.zeros(picture.width, bool)]):
+        edges = np.flatnonzero(np.diff(np.concatenate(([0], row, [0])))).tolist()
+        spans = set(zip(edges[::2], edges[1::2]))
+        boxes += [[left, begun.pop((left, right)), right, y] for left, right in sorted(set(begun) - spans)]
+        begun |= {span: y for span in spans - set(begun)}
+    redrawn = Image.new("1", picture.size)
+    for left, top, right, bottom in boxes:
+        redrawn.paste(1, (left, top, right, bottom))
+    assert (np.asarray(redrawn) == solid).all()
+    return boxes
+
+
 def rgba(code):
     return (*bytes.fromhex(code), 255)
 
@@ -330,7 +346,9 @@ def build_machines():
         machine = framed.crop((left, top + HEAD, right, bottom + HEAD))
         folder = f"looks/{name}"
         save(machine, f"{folder}/machine", soften=False)
-        enlarge(machine).crop(grow(*boxes["chamber"])).save(OUT / folder / "chamber.png", optimize=True)
+        enlarged = enlarge(machine)
+        enlarged.crop(grow(*boxes["chamber"])).save(OUT / folder / "chamber.png", optimize=True)
+        (OUT / folder / "backing.json").write_text(json.dumps(solid_boxes(enlarged)), encoding="utf-8", newline="\n")
         slot = build_slot(folder, look)
         chute = build_chute(folder, look)
         build_thumb(folder, machine, boxes, slot, chute)
@@ -650,5 +668,5 @@ if __name__ == "__main__":
     build_parts()
     build_sparkles()
     build_icon()
-    (OUT / "layout.json").write_text(json.dumps(layout, indent=1), encoding="utf-8")
+    (OUT / "layout.json").write_text(json.dumps(layout, indent=1), encoding="utf-8", newline="\n")
     print(f"기계 {layout['size']}, 통 {layout['chamber']}, 동전 {layout['coin_size']}")
