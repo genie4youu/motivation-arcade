@@ -55,16 +55,16 @@ def click(app, x, y, right=False):
     run(app, 0.3)
 
 
-def press(code, down, clean=True):
+def press(code, down):
     event = cg.CGEventCreateKeyboardEvent(None, code, down)
-    if clean and code not in (LEFT, RIGHT):
+    if code not in (LEFT, RIGHT):
         cg.CGEventSetFlags(event, 0)   # 앞서 누른 방향키의 Fn 표시가 남으면 입력창이 글자를 받지 않는다.
     cg.CGEventPost(cg.kCGHIDEventTap, event)
 
 
-def key(app, code, hold=0.08, clean=True):
+def key(app, code, hold=0.08):
     for down in (True, False):
-        press(code, down, clean)
+        press(code, down)
         run(app, hold)
 
 
@@ -195,29 +195,12 @@ def check_windows(app, shoot):
     shoot("6_shelf")
     app.shelf.close()
 
-    # 진단: 보통 창의 보통 입력창에 같은 방법으로 쳐 본다.
-    plain = tk.Toplevel(app.root)
-    plain.geometry("300x80+80+80")
-    entry = tk.Entry(plain)
-    entry.pack(pady=20)
-    run(app, 0.5)
-    app.root.bind_all("<Key>", lambda event: print("  키", event.keysym, repr(event.char), hex(event.state), flush=True))
-    click(app, entry.winfo_rootx() + 30, entry.winfo_rooty() + 10)
-    for clean in (False, True):
-        for digit in "5000":
-            key(app, DIGITS[digit], 0.05, clean)
-        run(app, 0.5)
-        print("  Fn 표시를", "지움" if clean else "그대로 둠", repr(entry.get()))
-    plain.destroy()
-    run(app, 0.5)
-
     def fill_form():
         for _ in range(6):
             key(app, 51, 0.03)   # 지우기
         for digit in "5000":
             key(app, DIGITS[digit], 0.05)
         run(app, 0.5)
-        print("  초점", app.root.focus_get(), "키 창", NSApp.keyWindow() and NSApp.keyWindow().title())
         shoot("7_form")
         key(app, RETURN)
         for window in popups(app):   # 눌러도 안 닫혔으면 여기서 닫아야 다음으로 간다.
