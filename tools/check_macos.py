@@ -12,7 +12,8 @@ import tempfile
 import time
 import tkinter as tk
 
-from AppKit import NSApp
+from AppKit import NSApp, NSRunningApplication
+from PIL import Image
 from Quartz import CoreGraphics as cg
 
 sys.dont_write_bytecode = True
@@ -21,6 +22,7 @@ from preview import arcade, desktop
 
 RETURN, SPACE, ESCAPE, LEFT, RIGHT = 36, 49, 53, 123, 124
 DIGITS = dict(zip("0123456789", (29, 18, 19, 20, 21, 23, 22, 26, 28, 25)))
+GREEN = 32, 200, 80
 problems = []
 
 
@@ -65,12 +67,47 @@ def zone(app, name):
 
 
 def popups(app):
-    return [child for child in app.root.winfo_children() if isinstance(child, tk.Toplevel) and child != app.window]
+    return [child for child in app.root.winfo_children()
+            if isinstance(child, tk.Toplevel) and child not in (app.window, app.backdrop)]
+
+
+def green_at(picture, window, spots):
+    """창 안의 자리들이 모두 뒤에 깐 초록으로 비치는지."""
+    colors = [picture.getpixel((window.winfo_rootx() + x, window.winfo_rooty() + y)) for x, y in spots]
+    return all(abs(part - want) < 40 for color in colors for part, want in zip(color, GREEN)), str(colors)
+
+
+def check_see_through(app, shoot):
+    picture = shoot("1_start")
+    outside = [(3, 3), (app.width - 4, 3), (2, 300), (app.width - 3, 300)]
+    check("기계와 말풍선 바깥이 비친다", *green_at(picture, app.window, outside))
+    app.say(arcade.LINES["wait"], time.monotonic(), 0.6)
+    run(app, 0.4)
+    wide = shoot("1_wide_bubble")
+    check("긴 말풍선이 보인다", not green_at(wide, app.window, [(12, 20)])[0])
+    run(app, 1.5)
+    check("말풍선이 줄면 앞의 것이 지워진다", *green_at(shoot("1_narrow_bubble"), app.window, [(12, 20), (app.width - 12, 20)]))
+    app.set_look("christmas")
+    run(app, 0.4)
+    hat = shoot("1_christmas")
+    app.set_look("purple")
+    run(app, 0.4)
+    plain = shoot("1_purple_again")
+    spots = [(x, y) for y in range(40, 52) for x in range(0, 60) if green_at(picture, app.window, [(x, y)])[0]]
+    check("테마 소품이 지워진다", not green_at(hat, app.window, spots)[0] and green_at(plain, app.window, spots)[0], len(spots))
 
 
 def check_play(app, shoot):
+    finder, = NSRunningApplication.runningApplicationsWithBundleIdentifier_("com.apple.finder")
+    finder.activateWithOptions_(0)
+    run(app, 1)
+    print("다른 앱을 쓰는 중:", desktop.foreground()[0] == finder.processIdentifier())
     click(app, *zone(app, "slot"))
     run(app, 2, lambda: app.playing)
+    check("다른 앱을 쓰다가 한 번만 눌러도 투입구가 눌린다", app.playing)
+    if not app.playing:
+        click(app, *zone(app, "slot"))
+        run(app, 2, lambda: app.playing)
     check("투입구를 누르면 뽑기가 시작된다", app.playing)
     check("창이 키보드를 받는다", NSApp.keyWindow() is not None and app.window.focus_displayof() is not None)
     for name, code, side in (("오른쪽", RIGHT, 1), ("왼쪽", LEFT, -1)):
@@ -97,7 +134,10 @@ def check_buttons(app, shoot):
     check("뚜껑을 누르면 동전이 떨어진다", len(app.falls) > falls)
     x, y = app.box.winfo_rootx() + 60, app.box.winfo_rooty() + 40
     before = app.x
+    mouse(cg.kCGEventMouseMoved, x, y)
+    run(app, 0.1)
     mouse(cg.kCGEventLeftMouseDown, x, y)
+    run(app, 0.1)
     for step in range(1, 11):
         mouse(cg.kCGEventLeftMouseDragged, x - 20 * step, y - 10 * step)
         run(app, 0.03)
@@ -132,7 +172,9 @@ def check_windows(app, shoot):
     check("금액 가리기", app.hide_amount.get() and "%" in app.bubble_text, app.bubble_text)
     choose(arcade.UI["hide"])
     choose(arcade.UI["looks"])
-    shoot("5_looks")
+    picture = shoot("5_looks")
+    window = app.picker.window
+    check("창 모서리가 비친다", *green_at(picture, window, [(1, 1), (1, window.winfo_height() - 2)]))
     app.picker.pick("christmas")
     app.picker.close()
     choose(arcade.UI["shelf"])
@@ -162,16 +204,24 @@ def main():
         options = argparse.Namespace(seconds=None, state=Path(temporary) / "state.json", demo=False)
         root = desktop.create_root(arcade.ICON)
         NSApp.activateIgnoringOtherApps_(True)
+        left, top, right, bottom = desktop.work_area()
+        backdrop = tk.Toplevel(root, background="#%02x%02x%02x" % GREEN)
+        backdrop.geometry(f"{right - left}x{bottom - top - 40}+{left}+{top}")
+        root.update()
         app = arcade.Arcade(root, options, {"salary": arcade.EXAMPLE_SALARY}, clock=lambda: datetime(2026, 12, 16, 14, 30))
 
         def shoot(name):
+            """화면 전체를 찍어 저장하고, 화면 좌표와 1:1 로 맞춘 그림을 돌려준다."""
             root.update()
-            subprocess.run(["/usr/sbin/screencapture", "-x", str(out / f"mac_{name}.png")], check=True)
+            path = out / f"mac_{name}.png"
+            subprocess.run(["/usr/sbin/screencapture", "-x", str(path)], check=True)
+            return Image.open(path).convert("RGB").resize((root.winfo_screenwidth(), root.winfo_screenheight()))
+        app.backdrop = backdrop
         run(app, 6)
-        shoot("1_start")
         print("Tk", root.tk.call("info", "patchlevel"), "화면", desktop.work_area(), "글꼴", arcade.ui.FAMILY)
         check("개구 글꼴을 쓴다", app.sign.font.actual("family") == "Gaegu", app.sign.font.actual("family"))
         check("다른 앱을 전체 화면으로 착각하지 않는다", not app.fullscreen)
+        check_see_through(app, shoot)
         check_play(app, shoot)
         check_buttons(app, shoot)
         check_windows(app, shoot)

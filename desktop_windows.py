@@ -34,6 +34,14 @@ def create_root(icon):
     return root
 
 
+def remove_frame(window):
+    window.overrideredirect(True)
+
+
+def redraw(window):
+    """창의 모양이 바뀐 뒤 부른다. Windows 에서는 예전 그림이 저절로 지워진다."""
+
+
 def on_quit(root, action):
     """Windows 에는 앱 메뉴의 종료가 따로 없다."""
 

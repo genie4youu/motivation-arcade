@@ -965,6 +965,7 @@ class Arcade:
             self.bubble.create_rectangle(self.middle - TAIL + P, BUBBLE_BOX - P, self.middle + TAIL - P, BUBBLE_BOX,
                                          fill=ui.CREAM, width=0, tags="shape")
             self.bubble.tag_lower("shape")
+            desktop.redraw(self.window)
         self.bubble_line.x = left + width / 2
         self.bubble_line.set(self.bubble_text)
 

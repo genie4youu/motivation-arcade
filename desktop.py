@@ -16,7 +16,7 @@ def overlay(root, title):
     window = tk.Toplevel(root)
     window.withdraw()
     window.title(title)
-    window.overrideredirect(True)
+    remove_frame(window)
     window.attributes("-topmost", True)
     window.attributes(*SEE_THROUGH)
     window.configure(bg=BACKGROUND)

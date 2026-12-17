@@ -1,13 +1,15 @@
 """macOS 에서만 쓰는 부분."""
 
 from contextlib import contextmanager
+import ctypes
 import fcntl
 from pathlib import Path
 import tkinter as tk
 
-from AppKit import NSScreen, NSWorkspace
+from AppKit import NSApplication, NSScreen, NSWorkspace
 from CoreText import CTFontManagerRegisterFontsForURL, kCTFontManagerScopeProcess
 from Foundation import NSURL
+import objc
 from Quartz import CoreGraphics as cg
 
 DATA = Path.home() / "Library" / "Application Support" / "MotivationArcade"
@@ -15,6 +17,28 @@ LOG = Path.home() / "Library" / "Logs" / "MotivationArcade" / "error.log"
 BACKGROUND = "systemTransparent"
 SEE_THROUGH = "-transparent", True
 MENU_EVENTS = ("<<ContextMenu>>", "<Control-Button-1>")
+core_graphics = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+for call in (core_graphics.CGContextRetain, core_graphics.CGContextRelease):
+    call.argtypes, call.restype = [ctypes.c_void_p], ctypes.c_void_p
+
+
+class TKContentView(objc.Category(objc.lookUpClass("TKContentView"))):
+    """Tk 창의 내용을 그리는 부분. Tk 9.0 은 투명 값이 없는 그림판을 만들어서 비쳐야 할 곳이 검게 나온다.
+    같은 일을 하되 투명 값이 있는 그림판을 만들도록 바꾼다."""
+
+    def resetTkLayerBitmapContext(self):
+        scale, size = self.layer().contentsScale(), self.frame().size
+        display = self.window().screen().deviceDescription()["NSScreenNumber"] if self.window().screen() else 0
+        context = cg.CGBitmapContextCreate(
+            None, int(scale * size.width), int(scale * size.height), 8, 0, cg.CGDisplayCopyColorSpace(display),
+            cg.kCGBitmapByteOrder32Big | cg.kCGImageAlphaPremultipliedLast)
+        cg.CGContextScaleCTM(context, scale, scale)
+        # 그림판의 주인은 Tk 다. Tk 가 나중에 놓아줄 몫을 잡아 두고 예전 것은 놓아준다.
+        old = self.tkLayerBitmapContext()
+        core_graphics.CGContextRetain(objc.pyobjc_id(context))
+        self.setTkLayerBitmapContext_(context)
+        if old is not None:
+            core_graphics.CGContextRelease(objc.pyobjc_id(old))
 
 
 def create_root(icon):
@@ -25,6 +49,20 @@ def create_root(icon):
         root.destroy()
         raise RuntimeError("python.org 의 macOS용 Python 처럼 Aqua 판 Tk 가 들어 있는 Python 이 필요합니다.")
     return root
+
+
+def remove_frame(window):
+    """overrideredirect 창은 macOS 에서 키보드를 받지 못한다. 제목 줄만 없앤 보통 창으로 만든다."""
+    window.attributes("-stylemask", "")
+
+
+def redraw(window):
+    """창의 모양이 바뀐 뒤 부른다. 투명한 바탕은 예전 그림을 덮지 못해서 모두 지우고 다시 그려야 한다."""
+    for shown in NSApplication.sharedApplication().windows():
+        if shown.respondsToSelector_("tkWindow") and shown.tkWindow() == window.winfo_id():
+            # 지금 하던 일이 끝난 뒤 Tk 의 차례에 그리게 미룬다.
+            shown.contentView().performSelectorOnMainThread_withObject_waitUntilDone_(
+                "viewDidChangeBackingProperties", None, False)
 
 
 def on_quit(root, action):
