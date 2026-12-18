@@ -1,0 +1,205 @@
+{
+ "unit": 2.1333333333333333,
+ "size": [
+  422,
+  832
+ ],
+ "sign": [
+  30,
+  32,
+  393,
+  73
+ ],
+ "chamber": [
+  43,
+  94,
+  382,
+  567
+ ],
+ "display": [
+  41,
+  576,
+  384,
+  610
+ ],
+ "outlet": [
+  162,
+  706,
+  262,
+  781
+ ],
+ "slot": [
+  309,
+  691,
+  361,
+  749
+ ],
+ "looks": {
+  "purple": {
+   "screen": "#4c319b",
+   "lamp": "#ffe07a",
+   "word": "#6a3fb5",
+   "line": "#6a3fb5"
+  },
+  "pink": {
+   "screen": "#8e2f5e",
+   "lamp": "#ffe07a",
+   "word": "#cf4a88",
+   "line": "#cf4a88"
+  },
+  "sky": {
+   "screen": "#244f92",
+   "lamp": "#ffe07a",
+   "word": "#2f74c0",
+   "line": "#2f74c0"
+  },
+  "mint": {
+   "screen": "#1d5f55",
+   "lamp": "#ffe07a",
+   "word": "#1f8f78",
+   "line": "#1f8f78"
+  },
+  "christmas": {
+   "screen": "#17513a",
+   "lamp": "#ffec9c",
+   "word": "#b82a3c",
+   "line": "#b82a3c"
+  },
+  "seollal": {
+   "screen": "#8a1f33",
+   "lamp": "#ffe89a",
+   "word": "#2f479e",
+   "line": "#2f479e"
+  },
+  "cyber": {
+   "screen": "#140d30",
+   "lamp": "#ff7ad9",
+   "word": "#54f5ff",
+   "line": "#5a3fc0"
+  },
+  "antique": {
+   "screen": "#352016",
+   "lamp": "#ffd98a",
+   "word": "#7c4e28",
+   "line": "#7c4e28"
+  },
+  "vintage": {
+   "screen": "#2f5f5f",
+   "lamp": "#ffeec0",
+   "word": "#bf5f30",
+   "line": "#bf5f30"
+  },
+  "blossom": {
+   "screen": "#9c3f68",
+   "lamp": "#fff3c4",
+   "word": "#d75c90",
+   "line": "#d75c90"
+  },
+  "ocean": {
+   "screen": "#0f4a7c",
+   "lamp": "#fff0a8",
+   "word": "#1a76b0",
+   "line": "#1a76b0"
+  },
+  "halloween": {
+   "screen": "#2e1846",
+   "lamp": "#ffc063",
+   "word": "#7d42a8",
+   "line": "#7d42a8"
+  },
+  "space": {
+   "screen": "#12143c",
+   "lamp": "#9df2ff",
+   "word": "#4248a4",
+   "line": "#4248a4"
+  },
+  "forest": {
+   "screen": "#2c4a22",
+   "lamp": "#f6ffb0",
+   "word": "#43873c",
+   "line": "#43873c"
+  },
+  "candy": {
+   "screen": "#84205e",
+   "lamp": "#fff3a0",
+   "word": "#d9488f",
+   "line": "#d9488f"
+  },
+  "cloud": {
+   "screen": "#4c62a8",
+   "lamp": "#fff3c0",
+   "word": "#6c84ce",
+   "line": "#6c84ce"
+  }
+ },
+ "stick": [
+  102,
+  655
+ ],
+ "button": [
+  209,
+  651
+ ],
+ "shake": [
+  282,
+  651
+ ],
+ "refill": [
+  352,
+  651
+ ],
+ "zones": {
+  "lid": [
+   0,
+   19,
+   422,
+   87
+  ],
+  "outlet": [
+   162,
+   706,
+   262,
+   781
+  ],
+  "slot": [
+   301,
+   683,
+   369,
+   757
+  ],
+  "stick": [
+   28,
+   610,
+   156,
+   663
+  ],
+  "button": [
+   156,
+   610,
+   245,
+   663
+  ],
+  "shake": [
+   245,
+   610,
+   316,
+   663
+  ],
+  "refill": [
+   316,
+   610,
+   397,
+   663
+  ]
+ },
+ "coin_cell": 38,
+ "coin_size": [
+  34.13333333333333,
+  23.466666666666665
+ ],
+ "shelf_cell": 64,
+ "chute": 39,
+ "wall": 100,
+ "fill_share": 0.97,
+ "balls": 6
+}

@@ -11,6 +11,7 @@ LOG = DATA / "error.log"
 BACKGROUND = "#ff00fe"       # 이 색으로 칠한 곳은 투명해지고 클릭도 뒤로 지나간다.
 SEE_THROUGH = "-transparentcolor", BACKGROUND
 MENU_EVENTS = ("<Button-3>",)
+RESIZE_CURSOR = "size_ne_sw"   # 크기 바꾸기의 노란 모서리에 올렸을 때
 GWL_STYLE, GWL_EXSTYLE = -16, -20
 WS_CAPTION, WS_EX_TOPMOST = 0x00C00000, 0x00000008
 DWMWA_EXTENDED_FRAME_BOUNDS = 9

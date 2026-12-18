@@ -17,6 +17,7 @@ LOG = Path.home() / "Library" / "Logs" / "MotivationArcade" / "error.log"
 BACKGROUND = "systemTransparent"
 SEE_THROUGH = "-transparent", True
 MENU_EVENTS = ("<<ContextMenu>>", "<Control-Button-1>")
+RESIZE_CURSOR = "openhand"     # 크기 바꾸기의 노란 모서리에 올렸을 때
 
 
 def c_function(library, name, result, *arguments):

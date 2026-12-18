@@ -1,8 +1,10 @@
 """art/pixel 의 원본 그림을 잘라 frames/ 의 도트 그림과 layout.json 을 만든다.
 
 실행: uv run --no-project --with pillow --with numpy python tools/make_frames.py
-크기를 바꾸려면 UNIT 을, 기계 색과 테마를 바꾸려면 looks.py 를, 밝기를 바꾸려면 LIGHTEN 을, 동전 색을 바꾸려면
-COINS 를 고치고 다시 실행한다.
+기계 · 동전 · 인형 그림과 layout.json 은 고를 수 있는 크기(SIZES)마다 frames/size/<%>/ 에 한 벌씩 만든다. 진열장과
+테마 고르기 그림은 크기와 상관없어서 frames/ 에 한 벌만 둔다.
+100% 크기를 바꾸려면 UNIT 을, 고를 수 있는 크기를 바꾸려면 SIZES 를, 기계 색과 테마를 바꾸려면 looks.py 를, 밝기를
+바꾸려면 LIGHTEN 을, 동전 색을 바꾸려면 COINS 를 고치고 다시 실행한다. SIZES 에서 뺀 크기의 폴더는 손으로 지운다.
 """
 
 import json
@@ -21,7 +23,8 @@ from looks import LOOKS
 
 ART = PROJECT / "art" / "pixel"
 OUT = PROJECT / "frames"
-UNIT = 4 / 3             # 도트 하나의 화면 px. 기계 · 동전 · 인형이 모두 같은 도트를 쓴다. COIN_CELL 을 곱해 정수여야 한다.
+UNIT = 4 / 3             # 100% 일 때 도트 하나의 화면 px. 기계 · 동전 · 인형이 모두 같은 도트를 쓴다.
+SIZES = tuple(range(60, 171, 10))   # 우클릭 → 크기 바꾸기에서 고르는 크기(%). 도트 크기는 UNIT 에 이 비율을 곱한다.
 SHELF_UNIT = 2           # 진열장에서 크게 보여 줄 때의 도트 크기
 LIGHTEN = 0.20           # 채도는 두고 밝기만 이만큼 흰색 쪽으로 올린다. 회색을 섞으면 탁해진다.
 COIN_CELL = 18
@@ -117,6 +120,7 @@ STAMPS = {   # 글꼴로 쓰면 뭉개지는 작은 글자
     "원": (".###...#", "#...#..#", ".###...#", "#####.##", "..#....#", ".#......", ".#......", ".#######"),
 }
 SHADE = (205, 190, 232, 255)   # 진열장에서 아직 못 뽑은 인형의 그림자
+SIZED = {}   # 크기마다 다시 찍는 그림: 이름 → (도트 그림, 크게 찍은 뒤 잘라 낼 자리, 따로 키우는 한 칸). write_sizes 가 쓴다.
 
 
 def cut_green(image):
@@ -210,11 +214,54 @@ def enlarge(dots, unit=UNIT):
     return Image.fromarray(pixels, "RGBA")
 
 
-def save(dots, name, soften=True, unit=UNIT):
-    picture = enlarge(lighten(dots) if soften else dots, unit)
-    assert not (np.asarray(picture) == (255, 0, 254, 255)).all(axis=2).any(), f"{name}: 창에서 투명해지는 색이 들어 있다"
-    (OUT / name).parent.mkdir(parents=True, exist_ok=True)
-    picture.save(OUT / f"{name}.png", optimize=True)
+def save(dots, name, soften=True, unit=None, crop=None, cell=None):
+    """unit 을 주면 그 도트 크기로 frames/ 에 한 장만 저장한다. 안 주면 크기마다 frames/size/<%>/ 에 한 장씩 저장한다.
+    crop 은 크게 찍은 뒤 잘라 낼 자리(도트), cell 은 칸마다 따로 키울 때의 한 칸(도트)이다."""
+    dots = lighten(dots) if soften else dots
+    if unit is None:
+        SIZED[name] = dots.copy(), crop, cell   # 저장한 뒤에 그 그림을 고쳐 쓰는 곳이 있어서 떼어 둔다.
+    else:
+        store(enlarge(dots, unit), OUT / f"{name}.png")
+
+
+def store(picture, path):
+    assert not (np.asarray(picture) == (255, 0, 254, 255)).all(axis=2).any(), f"{path}: 창에서 투명해지는 색이 들어 있다"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    picture.save(path, optimize=True)
+
+
+def unit_at(size):
+    return UNIT if size == 100 else UNIT * size / 100
+
+
+def by_cell(dots, cell, unit):
+    """칸마다 따로 키워 붙인다. 한 칸이 정수 px 가 아닌 크기에서도 뒤쪽 칸이 밀리지 않는다."""
+    side = round(cell * unit)
+    picture = Image.new("RGBA", (dots.width // cell * side, dots.height // cell * side))
+    for row in range(dots.height // cell):
+        for col in range(dots.width // cell):
+            part = dots.crop((col * cell, row * cell, (col + 1) * cell, (row + 1) * cell))
+            picture.paste(enlarge(part, side / cell), (col * side, row * side))
+    return picture
+
+
+def write_sizes(layout_at):
+    """크기마다 그림과 layout.json 을 frames/size/<%>/ 에 쓴다."""
+    for size in SIZES:
+        unit, folder = unit_at(size), OUT / "size" / str(size)
+        for name, (dots, crop, cell) in SIZED.items():
+            picture = by_cell(dots, cell, unit) if cell else enlarge(dots, unit)
+            if crop:
+                picture = picture.crop([round(value * unit) for value in crop])
+            store(picture, folder / f"{name}.png")
+            if name.endswith("/machine"):   # macOS 에서 기계 그림 밑에 까는 밑칠(arcade.pyw 의 set_look)
+                (folder / name).with_name("backing.json").write_text(
+                    json.dumps(solid_boxes(picture)), encoding="utf-8", newline="\n")
+        layout = layout_at(unit)
+        heap_width = Image.open(folder / "heap.png").width
+        left, _, right, _ = layout["chamber"]
+        assert heap_width >= right - left, f"{size}%: 동전 더미가 통보다 좁다"
+        (folder / "layout.json").write_text(json.dumps(layout, indent=1), encoding="utf-8", newline="\n")
 
 
 def solid_boxes(picture):
@@ -331,9 +378,6 @@ def build_machines():
     left, right, top = BOXES["lid"][0], BOXES["lid"][2], top - HEAD
     boxes = {name: [value - edge for value, edge in zip(box, (left, top, left, top))] for name, box in BOXES.items()}
     props = read_props()
-
-    def grow(*values):
-        return [round(value * UNIT) for value in values]
     for name, look in LOOKS.items():
         paints = np.array([rgba(code)[:3] for part in SOURCE for code in look[part]])
         picture = Image.fromarray(np.dstack((paints[tones] * solid, solid * 255)).astype(np.uint8), "RGBA")
@@ -346,9 +390,7 @@ def build_machines():
         machine = framed.crop((left, top + HEAD, right, bottom + HEAD))
         folder = f"looks/{name}"
         save(machine, f"{folder}/machine", soften=False)
-        enlarged = enlarge(machine)
-        enlarged.crop(grow(*boxes["chamber"])).save(OUT / folder / "chamber.png", optimize=True)
-        (OUT / folder / "backing.json").write_text(json.dumps(solid_boxes(enlarged)), encoding="utf-8", newline="\n")
+        save(machine, f"{folder}/chamber", soften=False, crop=boxes["chamber"])
         slot = build_slot(folder, look)
         chute = build_chute(folder, look)
         build_thumb(folder, machine, boxes, slot, chute)
@@ -356,23 +398,29 @@ def build_machines():
     width, height = right - left, bottom - top
     stick_x, button_x, shake_x, refill_x = (round(panel[0] + (panel[2] - panel[0]) * share) for share in CONTROLS)
     floor = panel[3] - 1
-    return {
-        "unit": UNIT,
-        "size": grow(width, height),
-        **{name: grow(*boxes[name]) for name in ("sign", "chamber", "display", "outlet", "slot")},
-        "looks": {name: {"screen": "#" + look["screen"][0], **{part: "#" + look[part] for part in ("lamp", "word", "line")}}
-                  for name, look in LOOKS.items()},
-        "stick": grow(stick_x, floor), "button": grow(button_x, floor - 2), "shake": grow(shake_x, floor - 2),
-        "refill": grow(refill_x, floor - 2),
-        "zones": {
-            "lid": grow(*boxes["lid"]), "outlet": grow(*boxes["outlet"]),
-            "slot": grow(*(value + edge for value, edge in zip(boxes["slot"], (-4, -4, 4, 4)))),
-            "stick": grow(panel[0], floor - 21, (stick_x + button_x) // 2, floor + 4),
-            "button": grow((stick_x + button_x) // 2, floor - 21, (button_x + shake_x) // 2, floor + 4),
-            "shake": grow((button_x + shake_x) // 2, floor - 21, (shake_x + refill_x) // 2, floor + 4),
-            "refill": grow((shake_x + refill_x) // 2, floor - 21, panel[2], floor + 4),
-        },
-    }
+
+    def layout_at(unit):
+        """그 도트 크기일 때 기계 위 자리(px)."""
+        def grow(*values):
+            return [round(value * unit) for value in values]
+        return {
+            "unit": unit,
+            "size": grow(width, height),
+            **{name: grow(*boxes[name]) for name in ("sign", "chamber", "display", "outlet", "slot")},
+            "looks": {name: {"screen": "#" + look["screen"][0], **{part: "#" + look[part] for part in ("lamp", "word", "line")}}
+                      for name, look in LOOKS.items()},
+            "stick": grow(stick_x, floor), "button": grow(button_x, floor - 2), "shake": grow(shake_x, floor - 2),
+            "refill": grow(refill_x, floor - 2),
+            "zones": {
+                "lid": grow(*boxes["lid"]), "outlet": grow(*boxes["outlet"]),
+                "slot": grow(*(value + edge for value, edge in zip(boxes["slot"], (-4, -4, 4, 4)))),
+                "stick": grow(panel[0], floor - 21, (stick_x + button_x) // 2, floor + 4),
+                "button": grow((stick_x + button_x) // 2, floor - 21, (button_x + shake_x) // 2, floor + 4),
+                "shake": grow((button_x + shake_x) // 2, floor - 21, (shake_x + refill_x) // 2, floor + 4),
+                "refill": grow((shake_x + refill_x) // 2, floor - 21, panel[2], floor + 4),
+            },
+        }
+    return layout_at
 
 
 def build_thumb(folder, machine, boxes, slot, chute):
@@ -445,15 +493,18 @@ def build_coins():
             dots = paint_coin(levels, name)
             atlas.paste(dots, (col * COIN_CELL + (COIN_CELL - dots.width) // 2,
                                row * COIN_CELL + (COIN_CELL - dots.height) // 2))
-    save(lighten(atlas, COIN_FADE), "coins", soften=False)
+    save(lighten(atlas, COIN_FADE), "coins", soften=False, cell=COIN_CELL)
     height, width = frames[0].shape
-    return {"coin_cell": round(COIN_CELL * UNIT), "coin_size": [width * UNIT, height * UNIT]}
+    return lambda unit: {"coin_cell": round(COIN_CELL * unit), "coin_size": [width * unit, height * unit]}
 
 
 def build_heap():
     """앞줄 동전의 틈으로 보이는 뒤쪽 더미. 그늘진 금빛 한 가지라서 앞줄이 또렷하게 떠 보인다."""
     left, top, right, bottom = BOXES["chamber"]
     width, height = right - left, round((bottom - top) * FILL_SHARE)
+    # 잘라 낼 때는 통보다 3 도트 넓게 자른다. 크기에 따라 반올림 때문에 통의 px 너비보다 좁아질 수 있다.
+    # 넘치는 쪽은 화면에 그리지 않는다. 3 도트는 100% 에서 4 px 로 떨어져서 앞쪽은 넓히기 전과 같다.
+    wide = width + 3
     lying = np.array([[-1 if dot == "." else min(4, int(dot)) for dot in line] for line in LYING_COINS[0]])
     coin = paint_coin(lying, HEAP)
     rng = np.random.default_rng(5)
@@ -464,10 +515,10 @@ def build_heap():
     heap = Image.new("RGBA", (width + 36, height + 24), coin.getpixel((4, 0)))
     for row, y in enumerate(range(0, height + 8, 6)):
         line(heap, y, row * 5 % 12, 4)
-    save(lighten(heap.crop((14, 8, 14 + width, 8 + height)), COIN_FADE), "heap", soften=False)
+    save(lighten(heap.crop((14, 8, 14 + wide, 8 + height)), COIN_FADE), "heap", soften=False)
     crest = Image.new("RGBA", (width + 36, 13))  # 더미 맨 윗줄. 자른 자국을 덮는다.
     line(crest, 0, 0, 2)
-    save(lighten(crest.crop((14, 0, 14 + width, 13)), COIN_FADE), "heap_crest", soften=False)
+    save(lighten(crest.crop((14, 0, 14 + wide, 13)), COIN_FADE), "heap_crest", soften=False)
 
 
 def build_balls():
@@ -660,13 +711,15 @@ def build_icon():
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     assert list(LOOKS) == list(core.LOOKS), "looks.py 와 arcade_core.py 의 테마 목록이 다르다"
-    layout = (build_machines() | build_coins() | build_toys()
-              | {"chute": CHUTE, "wall": WALL, "fill_share": FILL_SHARE, "balls": len(BALLS)})
+    machine_at, coins_at = build_machines(), build_coins()
+    fixed = build_toys() | {"chute": CHUTE, "wall": WALL, "fill_share": FILL_SHARE, "balls": len(BALLS)}
     build_balls()
     build_token()
     build_heap()
     build_parts()
     build_sparkles()
     build_icon()
-    (OUT / "layout.json").write_text(json.dumps(layout, indent=1), encoding="utf-8", newline="\n")
-    print(f"기계 {layout['size']}, 통 {layout['chamber']}, 동전 {layout['coin_size']}")
+    write_sizes(lambda unit: machine_at(unit) | coins_at(unit) | fixed)
+    for size in SIZES:
+        layout = json.loads((OUT / "size" / str(size) / "layout.json").read_text(encoding="utf-8"))
+        print(f"{size}%: 기계 {layout['size']}, 통 {layout['chamber']}, 동전 칸 {layout['coin_cell']}")

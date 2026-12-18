@@ -15,7 +15,7 @@ import arcade_core as core
 import desktop
 from desktop import work_area
 import pixel_ui as ui
-from pixel_ui import FRAMES, LAYOUT, P, U, TextLine, atlas_frames
+from pixel_ui import FRAMES, P, SIZES, TextLine, atlas_frames
 from toybox import Thing, ToyBox
 
 BASE = Path(__file__).resolve().parent
@@ -23,11 +23,28 @@ STATE = desktop.DATA / "state.json"
 ICON = BASE / "art" / "arcade.ico"
 EXAMPLE_SALARY = 40_000_000
 NAME, TOYS, LOOKS, LINES, UI = core.NAME, core.TOYS, core.LOOKS, core.LINES, core.UI
-WIDTH = 144 * P              # 창 너비. 가장 긴 말풍선이 들어가고 기계는 그 안에 선다.
-BUBBLE_BOX, TAIL = 20 * P, 5 * P
-# 아래 길이와 속도는 모두 U(기계 도트 하나의 화면 px)의 배수다.
-GRAVITY = 700 * U
-DROP_FROM = -13 * U
+# 창 너비, 말풍선 높이, 꼬리 반폭(말풍선 도트 수). 창은 가장 긴 말풍선이 들어가는 너비이고 기계는 그 안에 선다.
+WIDTH_DOTS, BUBBLE_DOTS, TAIL_DOTS = 144, 20, 5
+
+
+def window_size(size):
+    """그 크기(%)일 때 (기계 너비, 창 너비, 창 높이)를 px 로. 창은 말풍선 줄과 기계를 합친 것이다."""
+    width, height = ui.read_layout(size)["size"]
+    dot = P * size / 100
+    return width, max(round(WIDTH_DOTS * dot), width), height + round(BUBBLE_DOTS * dot)
+
+
+def use_size(size):
+    """기계 크기(%)를 고른다. 아래 길이와 속도는 모두 U(기계 도트 하나의 화면 px)의 배수이고, 말풍선도 같은 비율로
+    커진다. Arcade 를 만들기 전에 부른다."""
+    global SIZE, SIZE_FRAMES, LAYOUT, U, DOT, WIDTH, BUBBLE_BOX, TAIL, GRAVITY, DROP_FROM, CLAW_REST
+    SIZE, SIZE_FRAMES, LAYOUT = size, ui.size_frames(size), ui.read_layout(size)
+    U, DOT = LAYOUT["unit"], P * size / 100     # DOT 은 말풍선 도트 하나의 px
+    WIDTH, BUBBLE_BOX, TAIL = round(WIDTH_DOTS * DOT), round(BUBBLE_DOTS * DOT), TAIL_DOTS * DOT
+    GRAVITY, DROP_FROM, CLAW_REST = 700 * U, -13 * U, 3 * U
+
+
+use_size(100)
 # 금, 은, 플래티넘, 로즈골드, 사파이어, 자수정, 루비, 오팔이 나오는 비율
 COIN_WEIGHTS = (30, 20, 14, 12, 7, 7, 6, 4)
 COIN_COLORS = len(COIN_WEIGHTS)
@@ -39,7 +56,6 @@ TOP_SLOTS = 10               # 새 동전이 덮을 수 있는 맨 위 자리 �
 CATCH_UP_SECONDS = 2.4
 MAX_LOOSE = 40               # 뚜껑을 빠르게 눌러도 동시에 떨어지는 동전은 여기까지
 PEN_TOYS, PEN_BALLS = 5, 6   # 구멍 양옆의 칸마다 들어가는 수
-CLAW_REST = 3 * U
 TOKEN_SECONDS = 0.6           # 동전이 투입구까지 날아가는 시간
 
 
@@ -185,8 +201,138 @@ class LookPicker(ui.PixelPanel):
         self.draw(look)
 
 
+class SizeMode:
+    """크기 바꾸기. 기계 둘레에 점선 테두리와 오른쪽 위의 노란 모서리를 띄운다. 모서리를 끌면 테두리만 크기 단계에 맞춰
+    커지고 작아지고, 손을 놓으면 그 크기로 기계를 새로 만든다. 바닥과 가운데 자리, 가로 세로 비율은 그대로다.
+    모서리를 두 번 누르면 100% 로 돌아가고, Esc 를 누르거나 다른 곳을 누르면 끝난다.
+    끄는 동안에는 테두리만 다시 그린다(크기 단계가 바뀔 때만). 기계를 그때마다 새로 그리면 화면이 끊긴다."""
+
+    GAP, LINE, DASH, CORNER = 4, 3, 6, 30   # 테두리와 기계 사이, 테두리 굵기, 점선 한 칸, 노란 모서리 한 변(px)
+    ARROW = ((2, 7), (3, 6), (4, 5), (5, 4), (6, 3), (7, 2), (5, 2), (6, 2), (7, 3), (7, 4), (2, 5), (2, 6), (3, 7),
+             (4, 7))   # 노란 모서리 안의 양쪽 화살표. 모서리를 10x10 도트로 보고 (가로, 세로)
+
+    def __init__(self, app):
+        self.app, self.press = app, None
+        left, top, right, bottom = work_area()
+        self.bottom = bottom
+        self.frames = {}   # 크기 → 그 크기일 때 기계와 말풍선 줄이 차지하는 화면 자리(왼쪽, 위, 오른쪽)
+        for size in SIZES:
+            machine_width, window_width, height = window_size(size)
+            if size == SIZE or (height <= bottom - top and window_width <= right - left):
+                half = machine_width // 2
+                middle = max(left + half, min(right - machine_width + half, app.x))   # place_window 와 같은 자리
+                self.frames[size] = middle - half, bottom - height, middle - half + machine_width
+        margin = self.GAP + self.LINE + self.CORNER
+        self.left = max(left, min(frame[0] for frame in self.frames.values()) - margin)
+        self.top = max(top, min(frame[1] for frame in self.frames.values()) - margin)
+        self.width = min(right, max(frame[2] for frame in self.frames.values()) + margin) - self.left
+        self.height = bottom - self.top
+        self.window = window = desktop.overlay(app.root, UI["size"])
+        window.geometry(f"{self.width}x{self.height}+{self.left}+{self.top}")
+        self.canvas = tk.Canvas(window, width=self.width, height=self.height, background=desktop.BACKGROUND,
+                                highlightthickness=0, borderwidth=0)
+        self.canvas.place(x=0, y=0)
+        self.label = TextLine(self.canvas, 0, 0)
+        self.canvas.bind("<ButtonPress-1>", self.grab)
+        self.canvas.bind("<B1-Motion>", self.drag)
+        self.canvas.bind("<ButtonRelease-1>", self.drop)
+        self.canvas.bind("<Double-Button-1>", self.reset)
+        self.canvas.bind("<Motion>", lambda event: self.canvas.configure(
+            cursor=desktop.RESIZE_CURSOR if self.on_corner(event) else ""))
+        window.bind("<Escape>", lambda _event: self.close())
+        window.bind("<FocusOut>", lambda _event: self.close())
+        self.size = SIZE
+        self.draw()
+        window.deiconify()
+        window.lift()
+        window.focus_force()
+
+    def corner(self, size):
+        """그 크기일 때 노란 모서리의 한가운데(이 창 안의 px)."""
+        left, top, right = self.frames[size]
+        edge = self.GAP + self.LINE / 2
+        return right + edge - self.left, top - edge - self.top
+
+    def on_corner(self, event):
+        x, y = self.corner(self.size)
+        return abs(event.x - x) <= self.CORNER and abs(event.y - y) <= self.CORNER
+
+    def draw(self):
+        canvas, line, dash = self.canvas, self.LINE, self.DASH
+        canvas.delete("shape")
+        left, top, right = self.frames[self.size]
+        x0, y0 = left - self.GAP - line - self.left, top - self.GAP - line - self.top
+        x1, y1 = right + self.GAP + line - self.left, self.height
+        # 보라와 크림색이 번갈아 나오는 점선. 어떤 바탕화면 위에서도 보인다.
+        for start, end, across, horizontal in ((x0, x1, y0, True), (x0, x1, y1 - line, True),
+                                               (y0, y1, x0, False), (y0, y1, x1 - line, False)):
+            for number, at in enumerate(range(round(start), round(end), dash)):
+                color = ui.OUTLINE if number % 2 == 0 else ui.CREAM
+                box = (at, across, min(at + dash, end), across + line)
+                canvas.create_rectangle(*(box if horizontal else (box[1], box[0], box[3], box[2])), fill=color,
+                                        width=0, tags="shape")
+        x, y = self.corner(self.size)
+        half, dot = self.CORNER / 2, self.CORNER / 10
+        ui.framed_box(canvas, x - half, y - half, x + half, y + half, ui.YELLOW)
+        for col, row in self.ARROW:
+            canvas.create_rectangle(x - half + col * dot, y - half + row * dot, x - half + (col + 1) * dot,
+                                    y - half + (row + 1) * dot, fill=ui.OUTLINE, width=0, tags="shape")
+        text = f"{self.size}%"
+        width, middle_x, middle_y = self.label.width(text), (x0 + x1) / 2, (y0 + y1) / 2
+        ui.framed_box(canvas, middle_x - width / 2 - 8 * P, middle_y - 8 * P, middle_x + width / 2 + 8 * P,
+                      middle_y + 8 * P, ui.CREAM)
+        self.label.x, self.label.y = middle_x, middle_y
+        self.label.set(text)
+        canvas.tag_raise(self.label.item)
+        desktop.redraw(self.window)
+
+    def grab(self, event):
+        if self.on_corner(event):
+            x, y = self.corner(self.size)
+            self.press = x - event.x, y - event.y   # 누른 자리와 모서리 한가운데의 차이
+
+    def drag(self, event):
+        """끌고 있는 자리에 모서리가 가장 가까운 크기를 고른다. 화면 끝에서 기계가 비켜 서는 것도 함께 따진다."""
+        if self.press is None:
+            return
+        x, y = event.x + self.press[0], event.y + self.press[1]
+        size = min(self.frames, key=lambda size: math.dist((x, y), self.corner(size)))
+        if size != self.size:
+            self.size = size
+            self.draw()
+
+    def drop(self, _event):
+        if self.press is not None:
+            self.press = None
+            if self.size != SIZE:
+                self.app.root.after_idle(self.apply)
+
+    def reset(self, event):
+        if self.on_corner(event) and 100 in self.frames and SIZE != 100:
+            self.size, self.press = 100, None
+            self.draw()
+            self.app.root.after_idle(self.apply)
+
+    def apply(self):
+        """고른 크기로 기계를 새로 만들고, 이어서 크기를 또 바꿀 수 있게 테두리를 다시 띄운다."""
+        if self.app.size_mode is not self:
+            return
+        size, app = self.size, self.app
+        self.close()
+        app.resize_to(size).start_resize(hint=False)
+
+    def close(self):
+        if self.app.size_mode is self:
+            self.app.size_mode = None
+        if self.window.winfo_exists():
+            self.window.unbind("<FocusOut>")
+            self.window.destroy()
+
+
 class Arcade:
-    def __init__(self, root, options, state, clock=datetime.now):
+    """settled 면 동전을 쏟아붓지 않고 쌓인 모습으로 시작한다(크기를 바꿔 새로 만들 때)."""
+
+    def __init__(self, root, options, state, clock=datetime.now, settled=False):
         self.root, self.options, self.state, self.clock = root, options, state, clock
         self.form = self.shelf = self.picker = None
         self.shelf_page = 0
@@ -232,6 +378,10 @@ class Arcade:
         self.next_fullscreen = self.next_area = self.next_text = 0.0
         self.start = self.last = time.monotonic()
         self.fill_toybox()
+        if settled:
+            self.coins = core.coins_due(self.plan.progress(clock()))
+            for _ in range(core.slots_filled(self.coins)):
+                self.fill_slot(animate=False)
         self.draw_claw()
         self.place = None         # 창의 크기와 자리
         self.place_window(state["foot"][0] if "foot" in state else state.get("x"))
@@ -243,9 +393,9 @@ class Arcade:
 
     def load_images(self):
         def image(name):
-            return tk.PhotoImage(master=self.root, file=str(FRAMES / f"{name}.png"))
+            return tk.PhotoImage(master=self.root, file=str(SIZE_FRAMES / f"{name}.png"))
         cell = self.layout["coin_cell"]
-        frames = atlas_frames(self.root, "coins", cell, cell, COIN_COLORS, COIN_COLORS * COIN_LOOKS)
+        frames = atlas_frames(self.root, "coins", cell, cell, COIN_COLORS, COIN_COLORS * COIN_LOOKS, SIZE_FRAMES)
         self.coin_frames = [[frames[turn * COIN_COLORS + color] for turn in range(COIN_LOOKS)]
                             for color in range(COIN_COLORS)]
         self.heap_image, self.crest_image = image("heap"), image("heap_crest")
@@ -259,7 +409,7 @@ class Arcade:
 
     def toy_image(self, kind):
         if kind not in self.toy_images:
-            self.toy_images[kind] = tk.PhotoImage(master=self.root, file=str(FRAMES / "toys" / f"{kind}.png"))
+            self.toy_images[kind] = tk.PhotoImage(master=self.root, file=str(SIZE_FRAMES / "toys" / f"{kind}.png"))
         return self.toy_images[kind]
 
     def set_look(self, look):
@@ -267,11 +417,11 @@ class Arcade:
         if look == self.look:
             return
         self.look, self.colors = look, self.layout["looks"][look]
-        self.skin = {name: tk.PhotoImage(master=self.root, file=str(FRAMES / "looks" / look / f"{name}.png"))
+        self.skin = {name: tk.PhotoImage(master=self.root, file=str(SIZE_FRAMES / "looks" / look / f"{name}.png"))
                      for name in ("machine", "chamber", "slot_off", "slot_on", "chute_back", "chute_front")}
         # macOS 의 Tk 는 이미 칠해진 곳에만 그림을 그린다. 기계와 같은 모양으로 밑칠을 해 둔다.
         self.base.delete("backing")
-        for box in json.loads((FRAMES / "looks" / look / "backing.json").read_text(encoding="utf-8")):
+        for box in json.loads((SIZE_FRAMES / "looks" / look / "backing.json").read_text(encoding="utf-8")):
             self.base.create_rectangle(*box, fill=self.colors["line"], width=0, tags="backing")
         self.base.tag_lower("backing")
         self.base.itemconfigure(self.machine_item, image=self.skin["machine"])
@@ -319,7 +469,7 @@ class Arcade:
         self.bubble = tk.Canvas(self.window, width=self.width, height=BUBBLE_BOX,
                                 background=desktop.BACKGROUND, highlightthickness=0, borderwidth=0)
         self.bubble.place(x=0, y=0)
-        self.bubble_line = TextLine(self.bubble, 0, BUBBLE_BOX / 2)
+        self.bubble_line = TextLine(self.bubble, 0, BUBBLE_BOX / 2, size=ui.TEXT * SIZE / 100)
 
         for canvas in (self.base, self.display, self.bubble):
             desktop.bind_menu(canvas, self.menu)
@@ -961,14 +1111,14 @@ class Arcade:
 
     def draw_bubble(self):
         # 숫자가 바뀔 때마다 말풍선이 떨리지 않게 8도트 단위로만 넓힌다.
-        width = min(self.width, math.ceil((self.bubble_line.width(self.bubble_text) + 14 * P) / (8 * P)) * 8 * P)
+        width = min(self.width, math.ceil((self.bubble_line.width(self.bubble_text) + 14 * DOT) / (8 * DOT)) * 8 * DOT)
         left = max(0, min(self.width - width, self.middle - width // 2))
         if (left, width, self.middle) != self.bubble_shape:
             self.bubble_shape = left, width, self.middle
             self.bubble.delete("shape")
-            ui.framed_box(self.bubble, left, 0, left + width, BUBBLE_BOX, ui.CREAM, line=self.colors["line"])
-            self.bubble.create_rectangle(self.middle - TAIL + P, BUBBLE_BOX - P, self.middle + TAIL - P, BUBBLE_BOX,
-                                         fill=ui.CREAM, width=0, tags="shape")
+            ui.framed_box(self.bubble, left, 0, left + width, BUBBLE_BOX, ui.CREAM, line=self.colors["line"], dot=DOT)
+            self.bubble.create_rectangle(self.middle - TAIL + DOT, BUBBLE_BOX - DOT, self.middle + TAIL - DOT,
+                                         BUBBLE_BOX, fill=ui.CREAM, width=0, tags="shape")
             self.bubble.tag_lower("shape")
             desktop.redraw(self.window)
         self.bubble_line.x = left + width / 2
@@ -978,10 +1128,10 @@ class Arcade:
         """말풍선 꼬리. 기계 그림 맨 위의 빈 자리에 그려서 늘 기계 한가운데를 가리킨다."""
         self.base.delete("tail")
         middle = self.machine_width // 2
-        for row in range(1, TAIL // P):
-            for half, color in ((TAIL - row * P, self.colors["line"]), (TAIL - (row + 1) * P, ui.CREAM)):
-                self.base.create_rectangle(middle - half, (row - 1) * P, middle + half, row * P, fill=color, width=0,
-                                           tags="tail")
+        for row in range(1, TAIL_DOTS):
+            for half, color in ((TAIL - row * DOT, self.colors["line"]), (TAIL - (row + 1) * DOT, ui.CREAM)):
+                self.base.create_rectangle(middle - half, (row - 1) * DOT, middle + half, row * DOT, fill=color,
+                                           width=0, tags="tail")
 
     # ---- 메뉴 -----------------------------------------------------------
 
@@ -992,6 +1142,7 @@ class Arcade:
             None,
             (UI["shelf"], self.show_collection, None),
             (UI["looks"], self.show_looks, None),
+            (UI["size"], self.start_resize, None),
             (UI["plan"], self.change_plan, None),
             None,
             (UI["quit"], self.quit, None),
@@ -1035,12 +1186,37 @@ class Arcade:
         self.set_look(look)
         self.save()
 
+    size_mode = None   # 크기 바꾸기 테두리(SizeMode)
+
+    def start_resize(self, hint=True):
+        if self.form is not None or self.size_mode is not None:
+            return
+        self.stop_play()
+        self.size_mode = SizeMode(self)
+        if hint:
+            self.say(LINES["size"], time.monotonic(), 4)
+
+    def resize_to(self, size):
+        """고른 크기로 기계를 새로 만든다. 돈 · 진열장 · 테마 · 자리는 그대로이고, 통 속 인형은 껐다 켠 것처럼 새로 섞인다.
+        새로 만든 Arcade 를 돌려준다."""
+        use_size(size)
+        self.save()   # 크기를 고른 뒤에 저장해야 새 크기가 남는다.
+        for panel in (self.shelf, self.picker):   # 테마 고르기 창은 이 기계에 바꾸라고 하므로 같이 닫는다.
+            if panel is not None:
+                panel.close()
+        if self.timer is not None:
+            self.root.after_cancel(self.timer)
+            self.timer = None
+        self.window.unbind("<FocusOut>")
+        self.window.destroy()
+        return Arcade(self.root, self.options, self.state, self.clock, settled=True)
+
     # ---- 돌리기 ----------------------------------------------------------
 
     def save(self):
         for old in ("foot", "start_minute"):   # 예전 판이 쓰던 이름
             self.state.pop(old, None)
-        self.state.update(hide_amount=self.hide_amount.get(), quiet=self.quiet.get(), x=self.x, look=self.look,
+        self.state.update(hide_amount=self.hide_amount.get(), quiet=self.quiet.get(), x=self.x, look=self.look, size=SIZE,
                           collection={kind: count for kind, count in self.collection.items() if count})
         if not self.options.demo:
             save_state(self.options.state, self.state)
@@ -1155,6 +1331,7 @@ def run(options):
             return
         state.update(answer)
         save_state(options.state, state)
+    use_size(state.get("size") if state.get("size") in SIZES else 100)
     Arcade(root, options, state)
     root.mainloop()
 

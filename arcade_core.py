@@ -102,7 +102,7 @@ LINES = {
     "win": "{toy} 뽑았다!", "win_new": "NEW! {toy}", "win_legend": "전설이다! {toy}", "display": "{percent}%  {coins}개",
     "coin": "동전을 넣어 주세요!", "play": "방향키랑 스페이스로 뽑기!", "play_display": "방향키 + 스페이스",
     "shake": "덜컹덜컹!", "wait": "잠깐, 아직 움직이는 중!", "refill": "새 인형 들어갑니다!", "full": "이미 가득 찼어요!",
-    "empty_display": "빨간 버튼으로 채우기",
+    "empty_display": "빨간 버튼으로 채우기", "size": "노란 모서리를 끌어 보세요",
 }
 # 조작판 버튼에 마우스를 올렸을 때 나오는 이름
 HINTS = {
@@ -113,7 +113,8 @@ UI = {
     "form": "근로의욕 채우기", "salary": "연봉", "manwon": "만원", "start": "출근", "hours": f"부터 {WORK_HOURS}시간",
     "tax": "세금은 계산하지 않아요", "local": "이 컴퓨터에만 저장해요", "on": "켜기", "apply": "적용",
     "bad_salary": "연봉을 적어 주세요", "bad_start": f"출근은 0:00 - {24 - WORK_HOURS}:00 사이로",
-    "hide": "금액 가리기", "quiet": "얌전 모드", "shelf": "인형 진열장", "looks": "기계 색, 테마 고르기", "plan": "연봉, 출근 시각 바꾸기",
+    "hide": "금액 가리기", "quiet": "얌전 모드", "shelf": "인형 진열장", "looks": "기계 색, 테마 고르기", "size": "크기 바꾸기",
+    "plan": "연봉, 출근 시각 바꾸기",
     "quit": "종료", "found": "지금까지 {total}개, {kinds}/{all}종", "group": "{name} {kinds}/{all}", "count": "x{count}",
     "unknown": "?",
 }

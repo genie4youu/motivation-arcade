@@ -327,12 +327,12 @@ def check_text_fits(app):
     lines = [arcade.LINES[key].format(amount="999,999", percent="100.0")
              for key in arcade.LINES if key not in {"win", "win_new", "win_legend", "display", "play_display", "empty_display"}]
     for line in toys + lines + list(arcade.core.HINTS.values()):
-        assert app.bubble_line.width(line) + 8 * arcade.P <= app.width, ("말풍선보다 긴 말", line)
+        assert app.bubble_line.width(line) + 8 * arcade.DOT <= app.width, ("말풍선보다 긴 말", arcade.SIZE, line)
     for display in (arcade.LINES["display"].format(percent="100.0", coins="6,480"), arcade.LINES["play_display"],
                     arcade.LINES["empty_display"]):
-        assert app.display_line.width(display) <= int(app.display["width"]), ("전광판보다 긴 말", display)
+        assert app.display_line.width(display) <= int(app.display["width"]), ("전광판보다 긴 말", arcade.SIZE, display)
     sign = app.layout["sign"]
-    assert app.sign.width(arcade.NAME) <= sign[2] - sign[0], "간판보다 긴 이름"
+    assert app.sign.width(arcade.NAME) <= sign[2] - sign[0], ("간판보다 긴 이름", arcade.SIZE)
 
 
 def check_windows(stage, app):
@@ -410,6 +410,116 @@ def check_looks(stage, app):
     assert (len(app.slot_items), list(app.toybox.things), app.coins) == before, "테마를 바꾸니 통 안이 달라졌다"
 
 
+def check_sizes(stage):
+    """크기마다 글자가 들어가는지 보고, 크기 바꾸기에서 노란 모서리를 끌어 크기를 바꿔 본다."""
+    made = []
+    original = arcade.Arcade.__init__
+    arcade.Arcade.__init__ = lambda self, *rest, **named: (made.append(self), original(self, *rest, **named))[1]
+    afternoon = datetime(2026, 12, 16, 15, 0)
+    try:
+        for size in arcade.SIZES:
+            arcade.use_size(size)
+            app = stage.open(afternoon)
+            check_text_fits(app)
+            assert (app.machine_width, app.width, app.height) == arcade.window_size(size), ("창 크기", size)
+            if size in (60, 100, 170):
+                stage.run(4.5)
+                stage.shoot(f"19_size_{size}")
+            stage.close()
+
+        arcade.use_size(100)
+        app = stage.open(afternoon, look="mint")
+        stage.run(4.5)
+        left, _, right, _ = arcade.work_area()
+        app.place_window((left + right) // 2)   # 화면 끝이 아니면 커져도 가운데 자리가 그대로다.
+        app.collection["cat"] = 3
+        app.show_looks()
+        made.clear()
+        app.start_resize()
+        mode = app.size_mode
+        assert mode and app.message == arcade.LINES["size"], "크기 바꾸기가 열리지 않는다"
+        stage.run(0.2)
+        snap(mode, stage.out / "20_size_mode.png")
+
+        def mouse(kind, x, y):
+            mode.canvas.event_generate(kind, x=round(x), y=round(y))
+            app.root.update()
+        x, y = mode.corner(100)
+        target = mode.corner(150)
+        mouse("<ButtonPress-1>", x + 3, y - 2)
+        mouse("<B1-Motion>", target[0] + 3, target[1] - 2)
+        assert mode.size == 150 and arcade.SIZE == 100, "끄는 동안 테두리만 바뀌어야 한다"
+        snap(mode, stage.out / "21_size_dragging.png")
+        mouse("<ButtonRelease-1>", target[0] + 3, target[1] - 2)
+        stage.run(1, lambda: made)
+        new = stage.app = made[-1]
+        progress = new.plan.progress(new.clock())
+        assert len(new.slot_items) == arcade.core.slots_filled(arcade.core.coins_due(progress)), "동전을 다시 쏟아붓는다"
+        assert arcade.SIZE == 150 and (new.machine_width, new.width, new.height) == arcade.window_size(150)
+        assert arcade.load_state(new.options.state)["size"] == 150, "고른 크기를 저장하지 않았다"
+        assert new.look == "mint" and new.collection["cat"] == 3 and new.x == app.x, "크기를 바꾸니 다른 것이 달라졌다"
+        assert not app.window.winfo_exists() and not mode.window.winfo_exists(), "옛 기계가 남아 있다"
+        assert not app.picker.window.winfo_exists(), "테마 고르기 창이 옛 기계에 붙은 채 남았다"
+        left, _, right, bottom = arcade.work_area()
+        assert new.window.winfo_rooty() + new.height == bottom, "바닥에서 떨어졌다"
+        assert new.base.winfo_rootx() + new.machine_width // 2 == new.x, "가운데 자리가 옮겨졌다"
+        stage.run(1)
+        assert new.size_mode, "바꾼 뒤에 테두리가 다시 뜨지 않는다"
+        snap(new.size_mode, stage.out / "22_size_150_mode.png")
+        stage.shoot("23_size_150")
+
+        # 모서리를 두 번 누르면 100% 로 돌아간다.
+        mode, made[:] = new.size_mode, []
+        x, y = mode.corner(150)
+        for kind in ("<ButtonPress-1>", "<ButtonRelease-1>", "<ButtonPress-1>"):   # 두 번째 누름에서 바로 바뀐다.
+            mouse(kind, x, y)
+        stage.run(1, lambda: made)
+        new = stage.app = made[-1]
+        assert arcade.SIZE == 100 and arcade.load_state(new.options.state)["size"] == 100, "두 번 눌러도 100% 가 아니다"
+
+        # 다른 곳으로 가면 끝난다.
+        mode = new.size_mode
+        mode.window.event_generate("<FocusOut>")
+        new.root.update()
+        assert new.size_mode is None and not mode.window.winfo_exists(), "다른 곳을 눌러도 안 끝난다"
+
+        # 화면이 낮으면 그 안에 들어가는 크기까지만 고를 수 있다. 화면 끝에서는 테두리도 기계처럼 비켜 선다.
+        arcade.work_area = arcade.ui.work_area = lambda: (-8000, 0, -5000, 700)
+        new.start_resize(hint=False)
+        mode = new.size_mode
+        fits = [size for size in arcade.SIZES if arcade.window_size(size)[2] <= 700]
+        assert sorted(mode.frames) == fits, ("화면에 맞는 크기", sorted(mode.frames), fits)
+        x, y = mode.corner(100)
+        stage.run(0.8)   # 바로 앞의 두 번 누르기와 이어서 세 번 누르기로 읽히지 않게 기다린다.
+        mouse("<ButtonPress-1>", x, y)
+        assert mode.press is not None, "노란 모서리를 잡지 못했다"
+        mouse("<B1-Motion>", x + 900, y - 2000)
+        assert mode.size == max(fits), mode.size
+        mouse("<ButtonRelease-1>", x + 900, y - 2000)
+        stage.run(1, lambda: made[-1] is not new)
+        new = stage.app = made[-1]
+        new.size_mode.close()
+        go_off_screen()
+        new.place_window(-8000)
+        new.start_resize(hint=False)
+        mode = new.size_mode
+        assert mode.left == -8000
+        for size, (left_edge, _, _) in mode.frames.items():
+            # 지금보다 큰 크기는 화면 끝에 붙고, 작은 크기는 지금 가운데 자리를 지킨다.
+            assert left_edge == -8000 if size >= arcade.SIZE else left_edge > -8000, ("왼쪽 끝 테두리", size, left_edge)
+        snap(mode, stage.out / "24_size_mode_left_edge.png")
+        mode.close()
+
+        new.form = True   # 연봉 입력창이 떠 있을 때는 열지 않는다.
+        new.start_resize()
+        assert new.size_mode is None, "입력창이 떠 있는데 크기 바꾸기가 열렸다"
+        new.form = None
+    finally:
+        arcade.Arcade.__init__ = original
+        arcade.use_size(100)
+        go_off_screen()
+
+
 def go_off_screen():
     """보이는 화면 왼쪽 밖을 화면인 것처럼 알려 준다."""
     arcade.work_area = arcade.ui.work_area = lambda: (-8000, 0, -5000, 1500)
@@ -469,6 +579,9 @@ def main():
         stage.moment = datetime(2026, 12, 19, 14)
         stage.run(1.5)
         stage.shoot("9_weekend")
+        stage.close()
+
+        check_sizes(stage)
         stage.close()
     print("장면 확인 완료")
 

@@ -10,10 +10,9 @@ import desktop
 from desktop import work_area
 
 BASE = Path(__file__).resolve().parent
-FRAMES = BASE / "frames"
-LAYOUT = json.loads((FRAMES / "layout.json").read_text(encoding="utf-8"))
-U = LAYOUT["unit"]           # 기계 도트 하나의 화면 px
-P = 2                        # 말풍선과 창의 도트 하나. 글자를 읽어야 해서 기계 크기와 따로 둔다.
+FRAMES = BASE / "frames"     # 크기와 상관없는 그림(진열장 · 테마 고르기). 기계 그림은 크기마다 size/<%>/ 에 있다.
+SIZES = sorted(int(folder.name) for folder in (FRAMES / "size").iterdir() if folder.name.isdigit())   # 고를 수 있는 크기(%)
+P = 2                        # 창의 도트 하나. 글자를 읽어야 해서 기계 크기와 따로 둔다. 말풍선은 기계와 같이 커진다.
 TEXT = 24                    # 글자 크기(px)
 CREAM, WHITE, YELLOW = "#fffaf2", "#ffffff", "#ffe07a"
 OUTLINE, LILAC, PALE = "#6a3fb5", "#d3b8ff", "#efe6ff"
@@ -21,8 +20,17 @@ INK, NOTE, ROSE = "#4b2a86", "#a188c6", "#e83076"
 FAMILY = desktop.font_family(BASE / "fonts" / "Gaegu-Bold.ttf")
 
 
-def atlas_frames(master, name, width, height, columns, count):
-    atlas = tk.PhotoImage(master=master, file=str(FRAMES / f"{name}.png"))
+def size_frames(size):
+    """그 크기(%)의 기계 · 동전 · 인형 그림이 있는 폴더."""
+    return FRAMES / "size" / str(size)
+
+
+def read_layout(size):
+    return json.loads((size_frames(size) / "layout.json").read_text(encoding="utf-8"))
+
+
+def atlas_frames(master, name, width, height, columns, count, folder=FRAMES):
+    atlas = tk.PhotoImage(master=master, file=str(folder / f"{name}.png"))
     frames = []
     for index in range(count):
         row, col = divmod(index, columns)
@@ -33,15 +41,15 @@ def atlas_frames(master, name, width, height, columns, count):
     return frames
 
 
-def step_box(canvas, x0, y0, x1, y1, color, tags="shape"):
-    """모서리가 계단처럼 깎인 상자."""
-    for cut_x, cut_y in ((2 * P, 0), (P, P), (0, 2 * P)):
+def step_box(canvas, x0, y0, x1, y1, color, tags="shape", dot=P):
+    """모서리가 계단처럼 깎인 상자. dot 은 도트 하나의 px 이다."""
+    for cut_x, cut_y in ((2 * dot, 0), (dot, dot), (0, 2 * dot)):
         canvas.create_rectangle(x0 + cut_x, y0 + cut_y, x1 - cut_x, y1 - cut_y, fill=color, width=0, tags=tags)
 
 
-def framed_box(canvas, x0, y0, x1, y1, color, tags="shape", line=OUTLINE):
-    step_box(canvas, x0, y0, x1, y1, line, tags)
-    step_box(canvas, x0 + P, y0 + P, x1 - P, y1 - P, color, tags)
+def framed_box(canvas, x0, y0, x1, y1, color, tags="shape", line=OUTLINE, dot=P):
+    step_box(canvas, x0, y0, x1, y1, line, tags, dot)
+    step_box(canvas, x0 + dot, y0 + dot, x1 - dot, y1 - dot, color, tags, dot)
 
 
 def place_panel(window, width, height, x=None, y=None):
