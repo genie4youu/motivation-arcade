@@ -284,8 +284,10 @@ def check_size(app, shoot):
             new.size_mode.close()
         run(new, 1)
         picture = shoot("9_size_after")
-        check("커진 기계도 바깥이 비친다",
-              *green_at(picture, new.window, [(3, 3), (new.width - 4, 3), (2, 300), (new.width - 3, 300)]))
+        # 작은 화면에서는 창 위쪽이 뒤에 깐 초록 창의 제목 줄과 겹치므로 아래쪽 양옆을 본다.
+        spots = [(2, new.height - 300), (new.width - 3, new.height - 300), (2, new.height - 150),
+                 (new.width - 3, new.height - 150)]
+        check("커진 기계도 바깥이 비친다", *green_at(picture, new.window, spots))
 
         choose(new, arcade.UI["size"])
         opened = new.size_mode is not None

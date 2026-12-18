@@ -483,6 +483,13 @@ def check_sizes(stage):
         new.root.update()
         assert new.size_mode is None and not mode.window.winfo_exists(), "다른 곳을 눌러도 안 끝난다"
 
+        # 노란 모서리 말고 테두리 창의 다른 곳을 눌러도 끝난다. macOS 에서는 비친 곳도 이 창이 받는다.
+        new.start_resize(hint=False)
+        mode = new.size_mode
+        stage.run(0.8)   # 앞의 두 번 누르기와 이어서 세 번 누르기로 읽히지 않게 기다린다.
+        mouse("<ButtonPress-1>", 5, mode.height - 100)
+        assert new.size_mode is None and not mode.window.winfo_exists(), "테두리 창의 빈 곳을 눌러도 안 끝난다"
+
         # 화면이 낮으면 그 안에 들어가는 크기까지만 고를 수 있다. 화면 끝에서는 테두리도 기계처럼 비켜 선다.
         arcade.work_area = arcade.ui.work_area = lambda: (-8000, 0, -5000, 700)
         new.start_resize(hint=False)

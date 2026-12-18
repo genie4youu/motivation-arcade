@@ -287,9 +287,13 @@ class SizeMode:
         desktop.redraw(self.window)
 
     def grab(self, event):
-        if self.on_corner(event):
-            x, y = self.corner(self.size)
-            self.press = x - event.x, y - event.y   # 누른 자리와 모서리 한가운데의 차이
+        if not self.on_corner(event):
+            # 노란 모서리 말고 다른 곳을 누르면 끝낸다. Windows 에서는 비친 곳을 누르면 뒤의 창으로 지나가지만
+            # macOS 에서는 비친 곳도 이 창이 받는다.
+            self.close()
+            return
+        x, y = self.corner(self.size)
+        self.press = x - event.x, y - event.y   # 누른 자리와 모서리 한가운데의 차이
 
     def drag(self, event):
         """끌고 있는 자리에 모서리가 가장 가까운 크기를 고른다. 화면 끝에서 기계가 비켜 서는 것도 함께 따진다."""
